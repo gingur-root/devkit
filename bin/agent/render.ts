@@ -7,6 +7,7 @@ import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'no
 import { dirname, join } from 'node:path';
 
 import { render as memoryIndex } from '../memory/render.ts';
+import { fleetSnapshot } from './fleet.ts';
 import { criticismPasses, readSteps, refuseStart } from './approval.ts';
 import {
   filedByPipeline,
@@ -432,14 +433,33 @@ async function renderMemory(options: RenderOptions): Promise<Job> {
     join(options.out, CHANGED_FILE),
     `${changedFiles(options.repo, files).join('\n')}\n`,
   );
-  writeFileSync(join(options.out, JOB_FILE), `${JSON.stringify(job, null, 2)}\n`);
   // Memory needs no repository tool manifest or plan from an earlier stage.
   for (const file of [TOOLS_FILE, ROLES_FILE, PLAN_FILE, TRIAGE_FILE])
     rmSync(join(options.out, file), { force: true });
+  return writeJob(options.out, job);
+}
+
+function writeJob(out: string, job: Job): Job {
+  const dir = process.env.DEVKIT_FLEET_DIR;
+  if (dir !== undefined) {
+    const target = join(out, OVERRIDES_DIR, 'skills', 'agent-context');
+    if (existsSync(target)) throw new Error('Reserved fleet skill: agent-context');
+    const { sha, skill } = fleetSnapshot(dir);
+    mkdirSync(target, { recursive: true });
+    writeFileSync(join(target, 'SKILL.md'), skill, { flag: 'wx' });
+    job.fleet = { sha, digest: revision(skill) };
+  }
+  writeFileSync(join(out, JOB_FILE), `${JSON.stringify(job, null, 2)}\n`);
   return job;
 }
 
 export async function render(options: RenderOptions): Promise<Job> {
+  rmSync(join(options.out, JOB_FILE), { force: true });
+  const overrides = join(options.out, OVERRIDES_DIR);
+  rmSync(overrides, { recursive: true, force: true });
+  // Stop before any GitHub request can fall back to the desk's gh login.
+  if (process.env.DEVKIT_FLEET_DIR !== undefined && !process.env.GH_TOKEN?.trim())
+    throw new Error('Fleet requires GH_TOKEN');
   if (options.role === 'memory') return renderMemory(options);
   const source =
     options.source ||
@@ -602,8 +622,6 @@ export async function render(options: RenderOptions): Promise<Job> {
   const roles = await trustedFile(options.repo, `.devkit/${ROLES_FILE}`, ref);
   if (roles) writeFileSync(join(options.out, ROLES_FILE), roles);
   else rmSync(join(options.out, ROLES_FILE), { force: true });
-  const overrides = join(options.out, OVERRIDES_DIR);
-  rmSync(overrides, { recursive: true, force: true });
   for (const path of new Set([
     ...ROLES[options.role].instructions,
     ...(['plan', 'build'].includes(options.role) ? ROLES.critique.instructions : []),
@@ -634,7 +652,6 @@ export async function render(options: RenderOptions): Promise<Job> {
   }
   if (manifest) writeFileSync(join(options.out, TOOLS_FILE), manifest);
   else rmSync(join(options.out, TOOLS_FILE), { force: true });
-  writeFileSync(join(options.out, JOB_FILE), `${JSON.stringify(job, null, 2)}\n`);
   writeFileSync(
     join(options.out, ISSUE_FILE),
     `${issueSnapshot(issue, comments, options.appId, parent)}\n`,
@@ -652,5 +669,5 @@ export async function render(options: RenderOptions): Promise<Job> {
       join(options.out, TIMELINE_FILE),
       `${timeline(await restAll<Event>(`${path}/timeline`))}\n`,
     );
-  return job;
+  return writeJob(options.out, job);
 }

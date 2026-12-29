@@ -112,6 +112,22 @@ only from there, never from the candidate checkout. Override changes take
 effect after merge. Local and eval runs without job-directory overrides use
 devkit's own instructions and skills.
 
+The shared operating standard is off while `DEVKIT_FLEET_DIR` is unset.
+Only the trusted Linux controller's `agent render` steps should set it. Use
+an absolute directory containing `scripts/{fleet,standard,tree-hash}.ts`
+from `gingur/agent-context@fc57542` (the three files directly in that directory).
+Infra must provide trusted `bun`, `gh` and `tar` on `PATH`. Give only the
+controller's render step a separate `FLEET_TOKEN` with read access to the
+standard repository's contents and pull requests. Verify branch, pull request
+and archive reads before enabling it. The target repository's `GH_TOKEN`
+stays separate and never goes to the installer.
+
+Render checks all three hashes, runs `fleet.ts runner` in a private temporary
+directory and adds only `skills/agent-context/SKILL.md` to the overrides.
+Fetch failures and name conflicts stop render. `job.fleet` records the source
+commit and skill digest. Chained critiques inherit the snapshot. A missing,
+changed or inapplicable skill stops the job before the provider runs.
+
 For every role, `agent render` also copies `memory/_org/` and the target repo's
 folder from `gingur-root/pipeline` at one `main` commit into the job directory's
 `memory/`, with a joined `INDEX.md` generated from entry frontmatter. `job.memory` records that commit, or is null

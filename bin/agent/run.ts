@@ -5,7 +5,15 @@ import { fileURLToPath } from 'node:url';
 import { PROVIDERS, type RunOutput } from './providers/index.ts';
 import { SUMMARY_WORDS, type Result, RESULT_JSON_SCHEMA } from './result.ts';
 import type { Executor } from './constants.ts';
-import { JOB_FILE, Job, OVERRIDES_DIR, ROLES_FILE, RESULT_FILE, TRANSCRIPT_FILE } from './job.ts';
+import {
+  JOB_FILE,
+  Job,
+  OVERRIDES_DIR,
+  ROLES_FILE,
+  RESULT_FILE,
+  TRANSCRIPT_FILE,
+  revision,
+} from './job.ts';
 import { ROLES, RoleOverrides, type Role, type RoleName } from './roles.ts';
 import { resolveExecutable } from './providers/shared.ts';
 import { loadTools, renderTools } from './tools.ts';
@@ -81,9 +89,19 @@ function skills(name: RoleName, overrides: string | undefined): string[] {
       if (existsSync(file)) files.set(skill, file);
     }
   }
-  return [...files.values()]
-    .map((file) => readFileSync(file, 'utf8'))
-    .filter((text) => skillRoles(text).includes(name));
+  const selected = new Map<string, string>();
+  for (const [skill, file] of files) {
+    const text = readFileSync(file, 'utf8');
+    if (skillRoles(text).includes(name)) selected.set(skill, text);
+  }
+  const job = overrides && join(overrides, '..', JOB_FILE);
+  if (job && existsSync(job)) {
+    const { fleet } = Job.parse(JSON.parse(readFileSync(job, 'utf8')));
+    const standard = selected.get('agent-context');
+    if (fleet && (!standard || revision(standard) !== fleet.digest))
+      throw new Error(`Missing or changed fleet skill for ${name}`);
+  }
+  return [...selected.values()];
 }
 
 function stagePrompt(prompt: string, dirs: { in?: string; out?: string }): string {
