@@ -25,7 +25,8 @@ runs:
           exit 0
         fi
         [[ "$GITHUB_REF" == refs/heads/main && "$DEVKIT_REF" == main ]]
-        bun --version
+        # Vite+ puts its own Bun first on PATH after toolchain setup.
+        /usr/local/bin/bun --version | grep -Fx '1.4.2'
         gh --version
         tar --version
 

@@ -115,7 +115,9 @@ devkit's own instructions and skills.
 On main, `fleet.setup` fetches the pinned installer from `gingur/agent-context`
 and passes `DEVKIT_FLEET_DIR` and `FLEET_TOKEN` only to the controller's render
 step. Update the archive revision and `bin/agent/fleet.ts` hashes together.
-Runners need `bun`, `gh` and `tar`. Rotate the pipeline project's `FLEET_TOKEN`
+Fleet uses `/usr/local/bin/bun` (1.4.2), not Vite+'s Bun shim. Update the
+setup check with the runner image pin. Runners also need `gh` and GNU tar.
+Rotate the pipeline project's `FLEET_TOKEN`
 in place with read-only contents and pull requests on that repository alone.
 Check protected main, merged PR and archive reads after rotation. Local renders
 without `DEVKIT_FLEET_DIR` stay offline for this step.
