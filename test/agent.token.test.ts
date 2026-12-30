@@ -2,7 +2,10 @@
 // `contents: read` token, never the App key or a write permission. A loosened
 // boundary here fails silently.
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'vite-plus/test';
 import { parse } from 'yaml';
 
@@ -148,6 +151,33 @@ test('every agent.token call seals with the agents token', () => {
       },
       where,
     );
+});
+
+test('fleet setup identifies the failing stage without logging private archive diagnostics', () => {
+  const action = load(new URL('actions/fleet.setup/action.yml', root));
+  const install = action.runs?.steps?.find((step) => step.id === 'install');
+  assert.ok(install?.run);
+  const script = `
+    gh() { if [[ $FAIL == gh ]]; then echo 'private-url' >&2; return 1; fi; }
+    tar() { if [[ $FAIL == tar ]]; then echo 'private-filename' >&2; return 2; fi; }
+    ${install.run}`;
+  const dir = mkdtempSync(join(tmpdir(), 'fleet-setup-'));
+  try {
+    for (const [failure, message] of [
+      ['gh', /download failed/],
+      ['tar', /extraction failed/],
+    ] as const) {
+      const result = spawnSync('bash', ['-eo', 'pipefail', '-c', script], {
+        encoding: 'utf8',
+        env: { FAIL: failure, GH_TOKEN: 'test', RUNNER_TEMP: dir, GITHUB_OUTPUT: '/dev/stdout' },
+      });
+      assert.doesNotMatch(result.stdout + result.stderr, /private-|dir=/);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, message);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('every render uses a separate pipeline-only contents: read token', () => {

@@ -45,6 +45,16 @@ runs:
       run: |
         : "${GH_TOKEN:?Missing fleet read token}"
         dir=$(mktemp -d "$RUNNER_TEMP/fleet.XXXXXXXX")
-        gh api --hostname github.com repos/gingur/agent-context/tarball/fc57542d47c5de37df8927bc8462a23723780e4c |
-          tar -xz -C "$dir" --strip-components=2 --wildcards '*/scripts/'{fleet,standard,tree-hash}.ts
+        # Redirects can contain signed URLs. Keep both tools' diagnostics out of the log.
+        gh api --hostname github.com repos/gingur/agent-context/tarball/fc57542d47c5de37df8927bc8462a23723780e4c 2>/dev/null |
+          tar -xz -C "$dir" --strip-components=2 --wildcards '*/scripts/'{fleet,standard,tree-hash}.ts >/dev/null 2>&1 || {
+            status=("${PIPESTATUS[@]}")
+            # When tar exits early, gh can receive SIGPIPE (141).
+            if (( status[0] != 0 && (status[0] != 141 || status[1] == 0) )); then
+              echo 'Fleet download failed. Check contents access and the pinned revision.' >&2
+            else
+              echo 'Fleet extraction failed. Check GNU tar and the pinned installer paths.' >&2
+            fi
+            exit 1
+          }
         echo "dir=$dir" >> "$GITHUB_OUTPUT"
