@@ -158,18 +158,27 @@ test('fleet setup identifies the failing stage without logging private archive d
   const install = action.runs?.steps?.find((step) => step.id === 'install');
   assert.ok(install?.run);
   const script = `
-    gh() { if [[ $FAIL == gh ]]; then echo 'private-url' >&2; return 1; fi; }
-    tar() { if [[ $FAIL == tar ]]; then echo 'private-filename' >&2; return 2; fi; }
+    gh() { echo 'private-url' >&2; echo 'private-body'; return "$DOWNLOAD"; }
+    tar() { cat; echo 'private-filename' >&2; return "$EXTRACT"; }
     ${install.run}`;
   const dir = mkdtempSync(join(tmpdir(), 'fleet-setup-'));
   try {
-    for (const [failure, message] of [
-      ['gh', /download failed/],
-      ['tar', /extraction failed/],
+    for (const [download, extract, message] of [
+      ['1', '0', /download failed/],
+      ['0', '2', /extraction failed/],
+      ['1', '2', /download failed/],
+      ['141', '2', /extraction failed/],
+      ['141', '0', /download failed/],
     ] as const) {
       const result = spawnSync('bash', ['-eo', 'pipefail', '-c', script], {
         encoding: 'utf8',
-        env: { FAIL: failure, GH_TOKEN: 'test', RUNNER_TEMP: dir, GITHUB_OUTPUT: '/dev/stdout' },
+        env: {
+          DOWNLOAD: download,
+          EXTRACT: extract,
+          GH_TOKEN: 'test',
+          RUNNER_TEMP: dir,
+          GITHUB_OUTPUT: '/dev/stdout',
+        },
       });
       assert.doesNotMatch(result.stdout + result.stderr, /private-|dir=/);
       assert.equal(result.status, 1);
