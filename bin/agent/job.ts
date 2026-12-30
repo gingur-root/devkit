@@ -125,6 +125,9 @@ export const Job = z.object({
   base: z.string().nullable(),
   candidate: z.string().nullable(),
   memory: z.string().nullable().default(null),
+  fleet: z
+    .object({ sha: z.string().regex(/^[a-f0-9]{40}$/), digest: z.string().length(64) })
+    .optional(),
   baseMoved: z.boolean().default(false),
   artifacts: z.array(z.string()),
   operations: z.array(z.string()),

@@ -18,6 +18,10 @@ import { test, vi } from 'vite-plus/test';
 
 import renderCommand from '../commands/agent/render.ts';
 import { render as memoryIndex } from '../memory/render.ts';
+import { chain } from './chain.ts';
+import * as fleet from './fleet.ts';
+import { ROLES } from './roles.ts';
+import { instructions } from './run.ts';
 import { OPERATOR_ID, PIPELINE_BOT } from './constants.ts';
 import {
   CONTRACT_PREFIX,
@@ -209,6 +213,71 @@ test('missing memory removes stale files, missing folders skip, and API failures
     );
   } finally {
     rmSync(out, { recursive: true, force: true });
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});
+
+test('configured fleet rejects missing credentials and unreviewed installer code before publishing a job', async () => {
+  const out = mkdtempSync(join(tmpdir(), 'render-fleet-'));
+  memoryFixture();
+  const options = { repo: 'o/r', issue: 1, role: 'plan', source: 'abc', appId: APP, out } as const;
+  try {
+    vi.stubEnv('DEVKIT_FLEET_DIR', out);
+    writeFileSync(join(out, 'fleet.ts'), 'throw Error("untrusted")');
+    writeFileSync(join(out, 'job.json'), 'stale');
+    vi.stubEnv('FLEET_TOKEN', '');
+    await assert.rejects(render(options), /requires FLEET_TOKEN/);
+    vi.stubEnv('FLEET_TOKEN', ' target-token\n');
+    await assert.rejects(render(options), /distinct from GH_TOKEN/);
+    vi.stubEnv('FLEET_TOKEN', 'fleet-read-token');
+    await assert.rejects(render(options), /Unreviewed fleet.ts/);
+    assert.equal(existsSync(join(out, 'job.json')), false);
+    vi.stubEnv('GH_TOKEN', '');
+    await assert.rejects(render(options), /requires GH_TOKEN/);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});
+
+test('fleet follows the trusted job into critique; a changed or missing skill stops execution', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'render-fleet-'));
+  const out = join(root, 'build');
+  const critique = join(root, 'critique');
+  memoryFixture();
+  vi.stubEnv('DEVKIT_FLEET_DIR', '/trusted');
+  const sha = 'a'.repeat(40);
+  const skill = '---\nroles: build, critique\n---\nSHARED STANDARD\n';
+  const snapshot = vi.spyOn(fleet, 'fleetSnapshot').mockReturnValue({ sha, skill });
+  try {
+    await render({
+      repo: 'o/r',
+      issue: 1,
+      role: 'build',
+      source: 'abc',
+      appId: APP,
+      dispatcher: OPERATOR_ID,
+      out,
+    });
+    assert.match(instructions('build', ROLES.build, join(out, 'overrides')), /SHARED STANDARD/);
+    chain({ role: 'critique', fromIn: out, out: critique });
+    const overrides = join(critique, 'overrides');
+    const read = () => instructions('critique', ROLES.critique, overrides);
+    assert.match(read(), /SHARED STANDARD/);
+    assert.equal(
+      Job.parse(JSON.parse(readFileSync(join(critique, 'job.json'), 'utf8'))).fleet?.sha,
+      sha,
+    );
+    const file = join(overrides, 'skills/agent-context/SKILL.md');
+    writeFileSync(file, skill + 'changed');
+    assert.throws(read, /fleet skill/);
+    rmSync(file);
+    assert.throws(read, /fleet skill/);
+  } finally {
+    snapshot.mockRestore();
+    rmSync(root, { recursive: true, force: true });
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   }
