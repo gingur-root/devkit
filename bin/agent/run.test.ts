@@ -102,8 +102,10 @@ function repoSkill(overrides: string, name: string, roles: string, body: string)
 }
 
 test('a role gets the skills that name it; the repo adds and replaces them', () => {
-  const overrides = mkdtempSync(join(tmpdir(), 'devkit-skills-'));
+  const input = mkdtempSync(join(tmpdir(), 'devkit-skills-'));
+  const overrides = join(input, 'overrides');
   try {
+    writeFileSync(join(input, 'job.json'), JSON.stringify(job));
     assert.match(instructions('plan', ROLES.plan, overrides), /# Plain English/);
     assert.doesNotMatch(instructions('hello', ROLES.hello, overrides), /# Plain English/);
     // Only roles that write docs or instructions get Simple English.
@@ -132,7 +134,7 @@ test('a role gets the skills that name it; the repo adds and replaces them', () 
     assert.doesNotMatch(instructions('plan', ROLES.plan, overrides), /# Plain English/);
     assert.doesNotMatch(instructions('build', ROLES.build, overrides), /Plain English|REPO PLAIN/);
   } finally {
-    rmSync(overrides, { recursive: true, force: true });
+    rmSync(input, { recursive: true, force: true });
   }
 });
 
@@ -151,6 +153,10 @@ test('run uses trusted job overrides and ignores candidate instructions and skil
   repoSkill(overrides, 'repo', 'review', 'TRUSTED SKILL');
   const provider = vi.spyOn(PROVIDERS, 'stub').mockResolvedValue({ ok: true, result: {} });
   try {
+    const pipeline = { role: 'review', executor: 'stub', cwd, in: input, out } as const;
+    await assert.rejects(run(pipeline), /job\.json/);
+    assert.equal(provider.mock.calls.length, 0);
+    writeFileSync(join(input, 'job.json'), JSON.stringify({ ...job, role: 'review' }));
     for (const inDir of [input, undefined]) {
       await run({ role: 'review', executor: 'stub', cwd, in: inDir, out });
       const text = provider.mock.calls.at(-1)![0].instructions;
@@ -233,24 +239,25 @@ test('research loads its role instructions and uses the approved model and tools
   assert.deepEqual(ROLES.research.tools, ['Bash', 'Read', 'Glob', 'Grep', 'Write']);
 });
 
+const job: Job = {
+  job: 'plan-1',
+  role: 'plan',
+  objective: '',
+  repo: 'o/r',
+  issue: { number: 1, title: 'T', revision: 'rev', bodySeen: true },
+  plan: null,
+  source: 'sha',
+  base: null,
+  candidate: null,
+  memory: null,
+  artifacts: [],
+  operations: [],
+  attemptLimit: null,
+  baseMoved: false,
+};
+
 test('run discards agent-written failures and preserves provider failures', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'devkit-run-failure-'));
-  const job: Job = {
-    job: 'plan-1',
-    role: 'plan',
-    objective: '',
-    repo: 'o/r',
-    issue: { number: 1, title: 'T', revision: 'rev', bodySeen: true },
-    plan: null,
-    source: 'sha',
-    base: null,
-    candidate: null,
-    memory: null,
-    artifacts: [],
-    operations: [],
-    attemptLimit: null,
-    baseMoved: false,
-  };
   writeFileSync(join(dir, 'job.json'), JSON.stringify(job));
   const failure = { class: 'rate_limit', resetsAt: '2099-01-01T00:00:00Z' } as const;
   const provider = vi

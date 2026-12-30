@@ -228,6 +228,8 @@ test('configured fleet rejects missing credentials and unreviewed installer code
     writeFileSync(join(out, 'job.json'), 'stale');
     vi.stubEnv('FLEET_TOKEN', '');
     await assert.rejects(render(options), /requires FLEET_TOKEN/);
+    vi.stubEnv('FLEET_TOKEN', ' target-token\n');
+    await assert.rejects(render(options), /distinct from GH_TOKEN/);
     vi.stubEnv('FLEET_TOKEN', 'fleet-read-token');
     await assert.rejects(render(options), /Unreviewed fleet.ts/);
     assert.equal(existsSync(join(out, 'job.json')), false);

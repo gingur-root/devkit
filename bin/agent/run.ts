@@ -95,7 +95,7 @@ function skills(name: RoleName, overrides: string | undefined): string[] {
     if (skillRoles(text).includes(name)) selected.set(skill, text);
   }
   const job = overrides && join(overrides, '..', JOB_FILE);
-  if (job && existsSync(job)) {
+  if (job) {
     const { fleet } = Job.parse(JSON.parse(readFileSync(job, 'utf8')));
     const standard = selected.get('agent-context');
     if (fleet && (!standard || revision(standard) !== fleet.digest))

@@ -12,8 +12,10 @@ const installer = {
 
 export function fleetSnapshot(dir: string) {
   if (!isAbsolute(dir)) throw new Error('DEVKIT_FLEET_DIR must be absolute');
-  const { FLEET_TOKEN, PATH } = process.env;
-  if (!FLEET_TOKEN?.trim()) throw new Error('Fleet requires FLEET_TOKEN');
+  const token = process.env.FLEET_TOKEN?.trim();
+  if (!token) throw new Error('Fleet requires FLEET_TOKEN');
+  if (token === process.env.GH_TOKEN?.trim())
+    throw new Error('FLEET_TOKEN must be distinct from GH_TOKEN');
   // Run only the bytes we checked, outside the workspace and its Bun and gh settings.
   const cwd = mkdtempSync('/tmp/devkit-fleet-');
   try {
@@ -26,12 +28,39 @@ export function fleetSnapshot(dir: string) {
     const snapshot = join(cwd, 'snapshot');
     const result = spawnSync('bun', ['fleet.ts', 'runner', snapshot], {
       cwd,
-      env: { PATH, GH_TOKEN: FLEET_TOKEN, HOME: cwd, TMPDIR: cwd, GITHUB_ACTIONS: 'true' },
-      stdio: 'ignore',
+      env: {
+        PATH: process.env.PATH,
+        GH_TOKEN: token,
+        HOME: cwd,
+        TMPDIR: cwd,
+        GITHUB_ACTIONS: 'true',
+      },
+      stdio: ['ignore', 'ignore', 'pipe'],
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024,
     });
     if (result.error) throw result.error;
-    if (result.status !== 0)
-      throw new Error('Fleet runner failed; check GitHub access and protected main');
+    if (result.status !== 0) {
+      // Bun includes source excerpts and response data. Only repeat known diagnostics.
+      const failure = /^(TypeError|SyntaxError|RangeError|Error|error): (.*)$/m.exec(result.stderr);
+      const reason = [
+        'Expected protected main',
+        'Main must be a merged PR',
+        'Unexpected link or special file in main',
+        'Expected one complete portable standard',
+        "Standard exceeds Amp's global guidance limit",
+        'Untrusted snapshot parent',
+        'gh failed',
+        'tar failed',
+        'JSON Parse error',
+        'ENOENT',
+        'EACCES',
+        'ENOSPC',
+      ].find((message) => failure?.[2]?.startsWith(message));
+      throw new Error(
+        `Fleet runner failed (${result.signal ?? result.status}): ${reason ?? failure?.[1] ?? 'unknown installer error'}`,
+      );
+    }
     const sha = readFileSync(join(snapshot, 'revision'), 'utf8').trim();
     if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error('Invalid fleet revision');
     const skill = readFileSync(join(snapshot, '.devkit/skills/agent-context/SKILL.md'), 'utf8');
