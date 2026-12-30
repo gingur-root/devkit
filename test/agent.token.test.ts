@@ -2,7 +2,10 @@
 // `contents: read` token, never the App key or a write permission. A loosened
 // boundary here fails silently.
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'vite-plus/test';
 import { parse } from 'yaml';
 
@@ -150,6 +153,42 @@ test('every agent.token call seals with the agents token', () => {
     );
 });
 
+test('fleet setup identifies the failing stage without logging private archive diagnostics', () => {
+  const action = load(new URL('actions/fleet.setup/action.yml', root));
+  const install = action.runs?.steps?.find((step) => step.id === 'install');
+  assert.ok(install?.run);
+  const script = `
+    gh() { echo 'private-url' >&2; echo 'private-body'; return "$DOWNLOAD"; }
+    tar() { cat; echo 'private-filename' >&2; return "$EXTRACT"; }
+    ${install.run}`;
+  const dir = mkdtempSync(join(tmpdir(), 'fleet-setup-'));
+  try {
+    for (const [download, extract, message] of [
+      ['1', '0', /download failed/],
+      ['0', '2', /extraction failed/],
+      ['1', '2', /download failed/],
+      ['141', '2', /extraction failed/],
+      ['141', '0', /download failed/],
+    ] as const) {
+      const result = spawnSync('bash', ['-eo', 'pipefail', '-c', script], {
+        encoding: 'utf8',
+        env: {
+          DOWNLOAD: download,
+          EXTRACT: extract,
+          GH_TOKEN: 'test',
+          RUNNER_TEMP: dir,
+          GITHUB_OUTPUT: '/dev/stdout',
+        },
+      });
+      assert.doesNotMatch(result.stdout + result.stderr, /private-|dir=/);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, message);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('every render uses a separate pipeline-only contents: read token', () => {
   const seen: string[] = [];
   for (const [where, job] of workflowJobs()) {
@@ -174,8 +213,16 @@ test('every render uses a separate pipeline-only contents: read token', () => {
       assert.ok(steps.indexOf(mint) < steps.indexOf(render), where);
       assert.equal(mint.if, render.if, where);
       assert.equal(render.env?.MEMORY_TOKEN, '${{ steps.memory.outputs.token }}', where);
+      const fleet = steps.find((step) => step.id === 'fleet');
+      assert.equal(fleet?.uses, 'gingur-root/devkit/actions/fleet.setup@main', where);
+      assert.equal(fleet?.if, render.if, where);
+      assert.equal(fleet?.with?.token, '${{ secrets.PIPELINE_SECRETS_TOKEN }}', where);
+      assert.equal(render.env?.FLEET_TOKEN, '${{ steps.fleet.outputs.token }}', where);
+      assert.equal(render.env?.DEVKIT_FLEET_DIR, '${{ steps.fleet.outputs.dir }}', where);
     }
     for (const step of steps) {
+      if (!renders.includes(step))
+        assert.ok(!JSON.stringify(step).includes('steps.fleet.outputs.token'), where);
       if (
         !uses(step, 'app.token') ||
         step.id === 'memory' ||

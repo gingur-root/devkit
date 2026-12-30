@@ -136,12 +136,20 @@ jobs:
           repositories: pipeline
           permissionContents: read
 
+      - id: fleet
+        uses: gingur-root/devkit/actions/fleet.setup@main
+        with:
+          token: ${{ secrets.PIPELINE_SECRETS_TOKEN }}
+          devkitRef: ${{ inputs.devkitRef }}
+
       - id: render
         name: Render
         working-directory: devkit
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           MEMORY_TOKEN: ${{ steps.memory.outputs.token }}
+          FLEET_TOKEN: ${{ steps.fleet.outputs.token }}
+          DEVKIT_FLEET_DIR: ${{ steps.fleet.outputs.dir }}
           REPO: ${{ github.repository_owner }}/${{ inputs.repo || github.event.repository.name }}
           ISSUE: ${{ inputs.issue || github.event.issue.number }}
           # A dispatched run builds on the head of the default branch (render's
@@ -387,6 +395,13 @@ jobs:
           repositories: pipeline
           permissionContents: read
 
+      - id: fleet
+        if: steps.publish.outputs.candidate != ''
+        uses: gingur-root/devkit/actions/fleet.setup@main
+        with:
+          token: ${{ secrets.PIPELINE_SECRETS_TOKEN }}
+          devkitRef: ${{ inputs.devkitRef }}
+
       - id: criteria
         name: Render review and verifier
         if: steps.publish.outputs.candidate != ''
@@ -394,6 +409,8 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           MEMORY_TOKEN: ${{ steps.memory.outputs.token }}
+          FLEET_TOKEN: ${{ steps.fleet.outputs.token }}
+          DEVKIT_FLEET_DIR: ${{ steps.fleet.outputs.dir }}
           REPO: ${{ github.repository_owner }}/${{ inputs.repo || github.event.repository.name }}
           ISSUE: ${{ inputs.issue || github.event.issue.number }}
           SOURCE: ${{ needs.start.outputs.source }}

@@ -78,12 +78,20 @@ jobs:
           token: ${{ secrets.PIPELINE_SECRETS_TOKEN }}
           allRepositories: 'true'
           permissionContents: read
+      - id: fleet
+        uses: gingur-root/devkit/actions/fleet.setup@main
+        with:
+          token: ${{ secrets.PIPELINE_SECRETS_TOKEN }}
+          devkitRef: ${{ inputs.devkitRef }}
+
       - name: Render
         id: render
         working-directory: devkit
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           MEMORY_TOKEN: ${{ steps.memory.outputs.token }}
+          FLEET_TOKEN: ${{ steps.fleet.outputs.token }}
+          DEVKIT_FLEET_DIR: ${{ steps.fleet.outputs.dir }}
           REPO: gingur-root/${{ inputs.repo }}
           ISSUE: ${{ inputs.issue }}
           APP_ID: ${{ inputs.appId }}

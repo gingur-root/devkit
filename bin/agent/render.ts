@@ -441,7 +441,12 @@ async function renderMemory(options: RenderOptions): Promise<Job> {
 
 function writeJob(out: string, job: Job): Job {
   const dir = process.env.DEVKIT_FLEET_DIR;
-  if (dir !== undefined) {
+  // Admin-only pipeline proofs run branch code without the fleet credential.
+  const proof =
+    dir === '' &&
+    process.env.GITHUB_REPOSITORY === 'gingur-root/pipeline' &&
+    process.env.GITHUB_REF?.startsWith('refs/heads/proof/');
+  if (dir !== undefined && !proof) {
     const target = join(out, OVERRIDES_DIR, 'skills', 'agent-context');
     if (existsSync(target)) throw new Error('Reserved fleet skill: agent-context');
     const { sha, skill } = fleetSnapshot(dir);

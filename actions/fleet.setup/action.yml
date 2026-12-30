@@ -1,0 +1,61 @@
+name: Prepare the operating standard
+description: Fetch the pinned installer for a trusted controller render.
+inputs:
+  token:
+    description: Pipeline Bitwarden machine token.
+    required: true
+  devkitRef:
+    description: Ref checked out by the controller.
+    required: true
+outputs:
+  token:
+    description: Read credential for the render step only.
+    value: ${{ steps.read.outputs.json && fromJSON(steps.read.outputs.json).FLEET_TOKEN || '' }}
+  dir:
+    description: Installer directory checked by fleetSnapshot.
+    value: ${{ steps.install.outputs.dir }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        DEVKIT_REF: ${{ inputs.devkitRef }}
+      run: |
+        if [[ "$GITHUB_REPOSITORY" == gingur-root/pipeline && "$GITHUB_REF" == refs/heads/proof/* ]]; then
+          exit 0
+        fi
+        [[ "$GITHUB_REF" == refs/heads/main && "$DEVKIT_REF" == main ]]
+        # Vite+ puts its own Bun first on PATH after toolchain setup.
+        /usr/local/bin/bun --version | grep -Fx '1.4.2'
+        gh --version
+        tar --version
+
+    - id: read
+      if: github.ref == 'refs/heads/main'
+      uses: gingur-root/devkit/actions/secrets.fetch@main
+      with:
+        token: ${{ inputs.token }}
+        setEnv: 'false'
+        secrets: a9b45f09-e569-4fb9-9028-b53000ea78c2 > FLEET_TOKEN # gitleaks:allow
+
+    - id: install
+      if: github.ref == 'refs/heads/main'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ fromJSON(steps.read.outputs.json).FLEET_TOKEN }}
+      run: |
+        : "${GH_TOKEN:?Missing fleet read token}"
+        dir=$(mktemp -d "$RUNNER_TEMP/fleet.XXXXXXXX")
+        # Redirects can contain signed URLs. Keep both tools' diagnostics out of the log.
+        gh api --hostname github.com repos/gingur/agent-context/tarball/fc57542d47c5de37df8927bc8462a23723780e4c 2>/dev/null |
+          tar -xz -C "$dir" --strip-components=2 --wildcards '*/scripts/'{fleet,standard,tree-hash}.ts >/dev/null 2>&1 || {
+            status=("${PIPESTATUS[@]}")
+            # When tar exits early, gh can receive SIGPIPE (141).
+            if (( status[0] != 0 && (status[0] != 141 || status[1] == 0) )); then
+              echo 'Fleet download failed. Check contents access and the pinned revision.' >&2
+            else
+              echo 'Fleet extraction failed. Check GNU tar and the pinned installer paths.' >&2
+            fi
+            exit 1
+          }
+        echo "dir=$dir" >> "$GITHUB_OUTPUT"

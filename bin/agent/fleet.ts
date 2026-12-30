@@ -26,7 +26,7 @@ export function fleetSnapshot(dir: string) {
       writeFileSync(join(cwd, name), source, { flag: 'wx' });
     }
     const snapshot = join(cwd, 'snapshot');
-    const result = spawnSync('bun', ['fleet.ts', 'runner', snapshot], {
+    const result = spawnSync('/usr/local/bin/bun', ['fleet.ts', 'runner', snapshot], {
       cwd,
       env: {
         PATH: process.env.PATH,
