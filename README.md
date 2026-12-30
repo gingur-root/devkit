@@ -112,15 +112,13 @@ only from there, never from the candidate checkout. Override changes take
 effect after merge. Local and eval runs without job-directory overrides use
 devkit's own instructions and skills.
 
-The shared operating standard is off while `DEVKIT_FLEET_DIR` is unset.
-Only the trusted Linux controller's `agent render` steps should set it. Use
-an absolute directory containing `scripts/{fleet,standard,tree-hash}.ts`
-from `gingur/agent-context@fc57542` (the three files directly in that directory).
-Infra must provide trusted `bun`, `gh` and `tar` on `PATH`. Give only the
-controller's render step a separate `FLEET_TOKEN` with read access to the
-standard repository's contents and pull requests. Verify branch, pull request
-and archive reads before enabling it. The target repository's `GH_TOKEN`
-stays separate and never goes to the installer.
+On main, `fleet.setup` fetches the pinned installer from `gingur/agent-context`
+and passes `DEVKIT_FLEET_DIR` and `FLEET_TOKEN` only to the controller's render
+step. Update the archive revision and `bin/agent/fleet.ts` hashes together.
+Runners need `bun`, `gh` and `tar`. Rotate the pipeline project's `FLEET_TOKEN`
+in place with read-only contents and pull requests on that repository alone.
+Check protected main, merged PR and archive reads after rotation. Local renders
+without `DEVKIT_FLEET_DIR` stay offline for this step.
 
 Render checks all three hashes, runs `fleet.ts runner` in a private temporary
 directory and adds only `skills/agent-context/SKILL.md` to the overrides.

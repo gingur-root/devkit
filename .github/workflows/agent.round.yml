@@ -192,6 +192,13 @@ jobs:
           repositories: pipeline
           permissionContents: read
 
+      - id: fleet
+        if: steps.publish.outputs.repair == 'true'
+        uses: gingur-root/devkit/actions/fleet.setup@main
+        with:
+          token: ${{ secrets.PIPELINE_SECRETS_TOKEN }}
+          devkitRef: ${{ inputs.devkitRef }}
+
       - id: next
         name: Render repair
         if: steps.publish.outputs.repair == 'true'
@@ -199,6 +206,8 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           MEMORY_TOKEN: ${{ steps.memory.outputs.token }}
+          FLEET_TOKEN: ${{ steps.fleet.outputs.token }}
+          DEVKIT_FLEET_DIR: ${{ steps.fleet.outputs.dir }}
           REPO: ${{ github.repository_owner }}/${{ inputs.repo || github.event.repository.name }}
           ISSUE: ${{ inputs.issue || github.event.issue.number }}
           APP_ID: ${{ inputs.appId }}
@@ -344,6 +353,13 @@ jobs:
           repositories: pipeline
           permissionContents: read
 
+      - id: fleet
+        if: steps.publish.outputs.candidate != '' || inputs.rerun
+        uses: gingur-root/devkit/actions/fleet.setup@main
+        with:
+          token: ${{ secrets.PIPELINE_SECRETS_TOKEN }}
+          devkitRef: ${{ inputs.devkitRef }}
+
       - id: criteria
         name: Render review and verifier
         if: steps.publish.outputs.candidate != '' || inputs.rerun
@@ -351,6 +367,8 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           MEMORY_TOKEN: ${{ steps.memory.outputs.token }}
+          FLEET_TOKEN: ${{ steps.fleet.outputs.token }}
+          DEVKIT_FLEET_DIR: ${{ steps.fleet.outputs.dir }}
           REPO: ${{ github.repository_owner }}/${{ inputs.repo || github.event.repository.name }}
           ISSUE: ${{ inputs.issue || github.event.issue.number }}
           CANDIDATE: ${{ inputs.rerun && inputs.candidate || steps.publish.outputs.candidate }}
@@ -590,6 +608,13 @@ jobs:
           repositories: pipeline
           permissionContents: read
 
+      - id: fleet
+        if: steps.publish.outputs.repair == 'true'
+        uses: gingur-root/devkit/actions/fleet.setup@main
+        with:
+          token: ${{ secrets.PIPELINE_SECRETS_TOKEN }}
+          devkitRef: ${{ inputs.devkitRef }}
+
       - id: next
         name: Render replan
         if: steps.publish.outputs.repair == 'true'
@@ -597,6 +622,8 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           MEMORY_TOKEN: ${{ steps.memory.outputs.token }}
+          FLEET_TOKEN: ${{ steps.fleet.outputs.token }}
+          DEVKIT_FLEET_DIR: ${{ steps.fleet.outputs.dir }}
           REPO: ${{ github.repository_owner }}/${{ inputs.repo || github.event.repository.name }}
           ISSUE: ${{ inputs.issue || github.event.issue.number }}
           APP_ID: ${{ inputs.appId }}

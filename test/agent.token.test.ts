@@ -174,8 +174,16 @@ test('every render uses a separate pipeline-only contents: read token', () => {
       assert.ok(steps.indexOf(mint) < steps.indexOf(render), where);
       assert.equal(mint.if, render.if, where);
       assert.equal(render.env?.MEMORY_TOKEN, '${{ steps.memory.outputs.token }}', where);
+      const fleet = steps.find((step) => step.id === 'fleet');
+      assert.equal(fleet?.uses, 'gingur-root/devkit/actions/fleet.setup@main', where);
+      assert.equal(fleet?.if, render.if, where);
+      assert.equal(fleet?.with?.token, '${{ secrets.PIPELINE_SECRETS_TOKEN }}', where);
+      assert.equal(render.env?.FLEET_TOKEN, '${{ steps.fleet.outputs.token }}', where);
+      assert.equal(render.env?.DEVKIT_FLEET_DIR, '${{ steps.fleet.outputs.dir }}', where);
     }
     for (const step of steps) {
+      if (!renders.includes(step))
+        assert.ok(!JSON.stringify(step).includes('steps.fleet.outputs.token'), where);
       if (
         !uses(step, 'app.token') ||
         step.id === 'memory' ||

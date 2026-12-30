@@ -233,6 +233,13 @@ test('configured fleet rejects missing credentials and unreviewed installer code
     vi.stubEnv('FLEET_TOKEN', 'fleet-read-token');
     await assert.rejects(render(options), /Unreviewed fleet.ts/);
     assert.equal(existsSync(join(out, 'job.json')), false);
+    vi.stubEnv('DEVKIT_FLEET_DIR', '');
+    vi.stubEnv('FLEET_TOKEN', '');
+    vi.stubEnv('GITHUB_REPOSITORY', 'gingur-root/pipeline');
+    vi.stubEnv('GITHUB_REF', 'refs/heads/main');
+    await assert.rejects(render(options), /must be absolute/);
+    vi.stubEnv('GITHUB_REF', 'refs/heads/proof/scratch');
+    assert.equal((await render(options)).fleet, undefined);
     vi.stubEnv('GH_TOKEN', '');
     await assert.rejects(render(options), /requires GH_TOKEN/);
   } finally {
