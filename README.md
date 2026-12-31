@@ -35,6 +35,38 @@ pnpm install && pnpm exec vp config
 pnpm fmt:check && pnpm lint && pnpm typecheck && pnpm test
 ```
 
+## `devkit context`
+
+```sh
+devkit context status [--all] [--ref <sha>]
+devkit context sync [--dry-run] [--force] [--all] [--ref <sha>]
+```
+
+`status` checks personal agent context without changing it. Preview a sync with
+`sync --dry-run` before applying it with `sync`. Only sync accepts `--force`.
+To pin a revision, pass a full commit SHA (40 lowercase hex digits).
+Each machine needs Bun and the personal installer at
+`~/.local/share/agent-context/installer/fleet.ts`.
+
+Both commands run locally first. `--all` also visits the distinct entries in
+`~/.local/share/agent-context/targets.json` on the initiating machine. A missing
+file means local only. For Windows with a VPS alias configured in WSL, use:
+
+```json
+["wsl:Ubuntu-24.04", "wsl:Ubuntu-24.04:ssh:vps"]
+```
+
+The first entry runs in Ubuntu. The second runs SSH from Ubuntu to the VPS.
+Use `ssh:vps` instead of the second entry when the initiating machine knows
+the alias. SSH requires a trusted host key and noninteractive login. Devkit
+checks `wsl.exe --list --running --quiet` before each WSL call and reports
+stopped distributions as failures rather than requesting a start.
+
+Each destination runs `devkit context` with the same verb and flags except
+`--all`. Install Devkit on each destination. The command prepends `~/.local/bin`
+and `~/.local/share/vite-plus/bin` to the remote PATH. Failures identify the
+target, do not stop later targets, and yield exit code 1. Usage errors exit 2.
+
 ## `devkit agent run`
 
 Runs one role (`bin/agent/roles.ts`) on the runner's own `claude` or `codex`
